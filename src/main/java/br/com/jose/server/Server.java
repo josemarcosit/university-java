@@ -1,54 +1,74 @@
 package br.com.jose.server;
 
-import java.io.BufferedReader;
+import br.com.jose.persistence.repositories.memory.*;
+import br.com.jose.services.*;
+import br.com.jose.shared.model.*;
+import br.com.jose.shared.protocol.Protocol;
+
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.time.Duration;
-import java.time.Instant;
+import java.net.ServerSocket;
+import java.net.Socket;
 
 /**
- * Servidor do University Network System
- * Executa em sua propria JVM, com PID proprio e memoria isolada.
+ * Servidor TCP
+ *
+ * Atende UM cliente por vez.
+ * Conecte um segundo cliente enquanto o primeiro esta ativo e ele
+ * ficara ESPERANDO no backlog
+ * *
  */
 public class Server {
 
-    public static void main(String[] args) {
-        Instant startedAt = Instant.now();
+    public static void main(String[] args) throws IOException {
+        int port = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.DEFAULT_PORT;
 
-        System.out.println("==========================================");
-        System.out.println("  University Network System - SERVIDOR");
-        System.out.println("  PID: " + ProcessHandle.current().pid());
-        System.out.println("==========================================");
-        System.out.println("Comandos disponiveis: 'status' | 'shutdown'");
+        var userRepo = new InMemoryUserRepository();
+        var labRepo = new InMemoryLaboratoryRepository();
+        var computerRepo = new InMemoryComputerRepository();
+        var reservationRepo = new InMemoryReservationRepository();
 
-        // Shutdown hook: executa mesmo se o processo receber Ctrl+C (SIGINT).
-        // NAO executa com kill -9 (SIGKILL) — o SO mata sem avisar.
-        Runtime.getRuntime().addShutdownHook(new Thread(() ->
-                System.out.println("[SERVIDOR] Hook de encerramento executado. Tchau!")));
+        var userService = new UserService(userRepo);
+        var laboratoryService = new LaboratoryService(labRepo);
+        var computerService = new ComputerService(computerRepo, labRepo);
+        var reservationService = new ReservationService(reservationRepo, userRepo, computerRepo);
 
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(System.in))) {
-            String line;
-            while ((line = reader.readLine()) != null) {   // bloqueia ate chegar linha
-                line = line.trim();
-                switch (line) {
-                    case "status" -> {
-                        long uptime = Duration.between(startedAt, Instant.now()).getSeconds();
-                        System.out.println("[SERVIDOR] online ha " + uptime + "s | PID "
-                                + ProcessHandle.current().pid());
-                    }
-                    case "shutdown" -> {
-                        System.out.println("[SERVIDOR] Desligamento solicitado pelo operador.");
-                        System.exit(0); // 0 = encerramento normal
-                    }
-                    case "" -> { /* ignora linha vazia */ }
-                    default -> System.out.println("[SERVIDOR] Comando desconhecido: " + line);
-                }
+        seedDemoData(userService, laboratoryService, computerService);
+
+        // --- socket de escuta ---
+        try (ServerSocket serverSocket = new ServerSocket(port)) {
+            System.out.println("==========================================");
+            System.out.println("  University Network System - SERVIDOR");
+            System.out.println("  PID: " + ProcessHandle.current().pid()
+                    + " | ouvindo na porta " + port);
+            System.out.println("  MODO: sequencial (1 cliente por vez)");
+            System.out.println("==========================================");
+
+            while (true) {
+                Socket socket = serverSocket.accept(); // BLOQUEIA ate um cliente conectar
+                System.out.println("[SERVIDOR] Nova conexao de " + socket.getRemoteSocketAddress());
+
+                new ConnectionHandler(socket, userService, laboratoryService,
+                        computerService, reservationService).run();
             }
-            // Saiu do loop = EOF no stdin (ex.: alguem fechou a entrada do processo)
-            System.out.println("[SERVIDOR] Entrada encerrada (EOF). Encerrando com codigo 0.");
-        } catch (IOException e) {
-            System.err.println("[SERVIDOR] Erro de leitura: " + e.getMessage());
-            System.exit(1); // != 0 = encerramento por erro
+        }
+    }
+
+    private static void seedDemoData(UserService userService,
+                                     LaboratoryService laboratoryService,
+                                     ComputerService computerService) {
+        try {
+            userService.registerStudent("Ana Souza", "ana.souza", "senha123", "2024001");
+            userService.registerAdministrator("Carlos Admin", "carlos.admin", "admin456", "DCOMP");
+
+            Laboratory lab = laboratoryService.createLaboratory("Lab1", "B", "201");
+            computerService.addComputer(lab.getId(), "LAB01-PC01");
+            computerService.addComputer(lab.getId(), "LAB01-PC02");
+            Computer manutencao = computerService.addComputer(lab.getId(), "LAB01-PC03");
+            computerService.changeStatus(manutencao.getId(),
+                    br.com.jose.shared.enums.ComputerStatus.MAINTENANCE);
+            System.out.println("[SERVIDOR] Dados de demonstracao carregados.");
+        } catch (Exception e) {
+            System.out.println("[SERVIDOR] Seed falhou (ignorando): " + e.getMessage());
         }
     }
 }
