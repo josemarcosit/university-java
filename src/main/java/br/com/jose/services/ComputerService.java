@@ -42,6 +42,7 @@ public class ComputerService {
         Computer computer = computerRepository.findById(computerId)
                 .orElseThrow(() -> new DomainException("Computador não encontrado: " + computerId));
         computer.changeStatus(newStatus);
+        computerRepository.updateStatus(computerId, newStatus);
     }
 
     public List<Computer> listAvailable(UUID laboratoryId) {

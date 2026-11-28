@@ -31,5 +31,6 @@ public final class Protocol {
     public static final String CMD_LIST_AVAILABLE = "LIST_AVAILABLE";
     public static final String CMD_RESERVE = "RESERVE";
     public static final String CMD_MY_RESERVATIONS = "MY_RESERVATIONS";
+    public static final String CMD_SET_STATUS = "SET_STATUS";
     public static final String CMD_BYE = "BYE";
 }

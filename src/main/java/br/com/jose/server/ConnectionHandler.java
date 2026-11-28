@@ -2,8 +2,11 @@ package br.com.jose.server;
 
 import br.com.jose.services.*;
 import br.com.jose.shared.exception.DomainException;
+import br.com.jose.shared.enums.ComputerStatus;
+import br.com.jose.shared.enums.Role;
 import br.com.jose.shared.model.*;
 import br.com.jose.shared.protocol.Protocol;
+import br.com.jose.shared.util.OperationLogger;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -15,6 +18,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 import java.net.SocketTimeoutException;
+import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -60,6 +64,7 @@ public class ConnectionHandler implements Runnable {
         String clientAddr = socket.getRemoteSocketAddress().toString();
         monitor.register(clientId, clientAddr, socket);   // << novo: entra no registro
         System.out.println("[HANDLER " + clientId + "] Conexao aberta: " + clientAddr);
+        OperationLogger.operation("CONNECTION_OPEN client=" + clientId + " address=" + clientAddr);
 
         try (socket;
              BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
@@ -75,18 +80,21 @@ public class ConnectionHandler implements Runnable {
             }
         } catch (SocketTimeoutException e) {
             System.out.println("[HANDLER " + clientId + "] Cliente ocioso por 5min — desconectando.");
+            OperationLogger.warning("CONNECTION_IDLE client=" + clientId);
         } catch (IOException e) {
             System.out.println("[HANDLER " + clientId + "] Erro/desconexao: " + e.getMessage());
+            OperationLogger.error("CONNECTION_ERROR client=" + clientId, e);
         } finally {
             monitor.unregister(clientId);          // << novo: sai do registro (sempre!)
             System.out.println("[HANDLER " + clientId + "] Conexao encerrada: " + clientAddr
                     + " | conexoes ativas: " + monitor.count());
+            OperationLogger.operation("CONNECTION_CLOSE client=" + clientId);
         }
     }
 
     /** @return false se o cliente pediu para encerrar (BYE) */
     private boolean handle(String line, PrintWriter out) {
-        String[] parts = line.trim().split(" ");
+        String[] parts = splitCommand(line);
         String command = parts[0].toUpperCase();
 
         try {
@@ -96,6 +104,7 @@ public class ConnectionHandler implements Runnable {
                 case Protocol.CMD_LIST_AVAILABLE -> doListAvailable(parts, out);
                 case Protocol.CMD_RESERVE -> doReserve(parts, out);
                 case Protocol.CMD_MY_RESERVATIONS -> doMyReservations(out);
+                case Protocol.CMD_SET_STATUS -> doSetStatus(parts, out);
                 case Protocol.CMD_BYE -> {
                     send(out, Protocol.OK + " Ate logo.");
                     return false;
@@ -118,11 +127,17 @@ public class ConnectionHandler implements Runnable {
 
     private void doLogin(String[] parts, PrintWriter out) {
         requireArgs(parts, 3, "LOGIN <username> <senha>");
-        User user = userService.login(parts[1], parts[2]);
-        this.currentUser = user;
-        send(out, Protocol.OK + " ROLE=" + user.getRole() + ";NAME=" + user.getFullName());
-        monitor.setUser(clientId, user.getUsername());
-
+        String username = parts[1];
+        try {
+            User user = userService.login(username, parts[2]);
+            this.currentUser = user;
+            send(out, Protocol.OK + " ROLE=" + user.getRole() + ";NAME=" + user.getFullName());
+            monitor.setUser(clientId, user.getUsername());
+            OperationLogger.operation("LOGIN_SUCCESS client=" + clientId + " username=" + username);
+        } catch (DomainException e) {
+            OperationLogger.warning("LOGIN_FAILURE client=" + clientId + " username=" + username);
+            throw e;
+        }
     }
 
     private void doListLabs(PrintWriter out) {
@@ -171,6 +186,10 @@ public class ConnectionHandler implements Runnable {
             Reservation r = reservationService.createReservation(
                     currentUser.getId(), computer.getId(), start, end);
             send(out, Protocol.OK + " RESERVATION_ID=" + r.getId());
+            OperationLogger.operation("RESERVATION_CREATE client=" + clientId
+                    + " username=" + currentUser.getUsername()
+                    + " reservation=" + r.getId()
+                    + " computer=" + computer.getTag());
         } catch (DateTimeParseException e) {
             send(out, Protocol.ERROR + " " + Protocol.BAD_REQUEST
                     + " Data invalida. Formato: 2026-11-14T15:00");
@@ -195,7 +214,59 @@ public class ConnectionHandler implements Runnable {
         send(out, sb.toString());
     }
 
+    private void doSetStatus(String[] parts, PrintWriter out) {
+        requireLoggedIn();
+        if (currentUser.getRole() != Role.ADMIN) {
+            throw new DomainException("Apenas administradores podem alterar status.");
+        }
+        requireArgs(parts, 4,
+                "SET_STATUS <nomeLab> <tagPc> <AVAILABLE|IN_USE|MAINTENANCE>");
+
+        Laboratory lab = findLab(parts[1]);
+        Computer computer = computerService.findByTag(lab.getId(), parts[2])
+                .orElseThrow(() -> new DomainException(
+                        "Computador nao encontrado no laboratorio " + lab.getName()));
+
+        ComputerStatus status;
+        try {
+            status = ComputerStatus.valueOf(parts[3].toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "Status invalido. Use: AVAILABLE, IN_USE ou MAINTENANCE.");
+        }
+
+        computerService.changeStatus(computer.getId(), status);
+        send(out, Protocol.OK);
+        OperationLogger.operation("COMPUTER_STATUS_CHANGE client=" + clientId
+                + " username=" + currentUser.getUsername()
+                + " computer=" + computer.getTag()
+                + " status=" + status);
+    }
+
     // ---------------- helpers ----------------
+
+    private String[] splitCommand(String line) {
+        List<String> parts = new ArrayList<>();
+        boolean inQuotes = false;
+        StringBuilder current = new StringBuilder();
+
+        for (char c : line.trim().toCharArray()) {
+            if (c == '"') {
+                inQuotes = !inQuotes;
+            } else if (Character.isWhitespace(c) && !inQuotes) {
+                if (current.length() > 0) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(c);
+            }
+        }
+        if (current.length() > 0) {
+            parts.add(current.toString());
+        }
+        return parts.isEmpty() ? new String[] {""} : parts.toArray(new String[0]);
+    }
 
     private void requireArgs(String[] parts, int expected, String usage) {
         if (parts.length < expected) {
@@ -222,7 +293,8 @@ public class ConnectionHandler implements Runnable {
         if (msg.contains("nao esta disponivel")) return Protocol.UNAVAILABLE;
         if (msg.contains("Conflito") || msg.contains("sobrepost")) return Protocol.CONFLICT;
         if (msg.contains("nao encontrado")) return Protocol.NOT_FOUND;
-        if (msg.contains("LOGIN") || msg.contains("invalidos") || msg.contains("Apenas alunos")) {
+        if (msg.contains("LOGIN") || msg.contains("invalidos")
+                || msg.contains("Apenas alunos") || msg.contains("Apenas administradores")) {
             return Protocol.UNAUTHORIZED;
         }
         return Protocol.CONFLICT;

@@ -12,6 +12,7 @@ LIST_LABS
 LIST_AVAILABLE <nomeLaboratorio>
 RESERVE <nomeLaboratorio> <tagPc> <inicioISO> <fimISO>
 MY_RESERVATIONS
+SET_STATUS <nomeLaboratorio> <tagPc> <AVAILABLE|IN_USE|MAINTENANCE>
 BYE
 ```
 
