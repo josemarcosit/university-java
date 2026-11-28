@@ -4,7 +4,7 @@ import br.com.jose.persistence.repositories.ReservationRepository;
 import br.com.jose.shared.model.Reservation;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,7 +12,8 @@ import java.util.stream.Collectors;
 
 public class InMemoryReservationRepository implements ReservationRepository {
 
-    private final Map<UUID, Reservation> storage = new HashMap<>();
+
+    private final Map<UUID, Reservation> storage = new ConcurrentHashMap<>();
 
     @Override
     public Reservation save(Reservation reservation) {
