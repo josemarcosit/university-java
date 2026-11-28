@@ -2,6 +2,7 @@ package br.com.jose.persistence.repositories.memory;
 
 import br.com.jose.persistence.repositories.ComputerRepository;
 import br.com.jose.shared.model.Computer;
+import br.com.jose.shared.enums.ComputerStatus;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +21,14 @@ public class InMemoryComputerRepository implements ComputerRepository {
         storage.put(computer.getId(), computer);
         laboratoryIds.put(computer.getId(), laboratoryId);
         return computer;
+    }
+
+    @Override
+    public void updateStatus(UUID computerId, ComputerStatus status) {
+        Computer computer = storage.get(computerId);
+        if (computer != null) {
+            computer.changeStatus(status);
+        }
     }
 
     @Override
