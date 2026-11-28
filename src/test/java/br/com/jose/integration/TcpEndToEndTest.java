@@ -63,6 +63,7 @@ class TcpEndToEndTest {
         var reservationService = new ReservationService(reservationRepo, userRepo, computerRepo);
 
         userService.registerStudent("Ana Souza", "ana.souza", "senha123", "2024001");
+        userService.registerAdministrator("Carlos Admin", "carlos.admin", "admin456", "DCOMP");
         Laboratory lab = labService.createLaboratory("Lab1", "B", "201");
         idPc1 = computerService.addComputer(lab.getId(), "LAB01-PC01").getId();
 
@@ -113,6 +114,27 @@ class TcpEndToEndTest {
             LocalDateTime start = LocalDateTime.now().plusHours(1);
             String resp = c.ask("RESERVE Lab1 LAB01-PC01 " + start + " " + start.plusHours(1));
             assertTrue(resp.startsWith("ERROR"), "sem login nao pode reservar: " + resp);
+        }
+    }
+
+    @Test
+    @DisplayName("SET_STATUS permite apenas administrador e atualiza o computador")
+    void setStatusExigeAdmin() throws Exception {
+        try (TestClient student = new TestClient(engine.port());
+             TestClient admin = new TestClient(engine.port())) {
+            student.receive();
+            admin.receive();
+
+            assertTrue(student.ask("LOGIN ana.souza senha123").startsWith("OK"));
+            assertTrue(admin.ask("LOGIN carlos.admin admin456").startsWith("OK"));
+
+            assertTrue(student.ask("SET_STATUS Lab1 LAB01-PC01 IN_USE")
+                    .startsWith("ERROR UNAUTHORIZED"));
+
+            assertEquals("OK", admin.ask("SET_STATUS Lab1 LAB01-PC01 IN_USE"));
+
+            assertTrue(admin.ask("SET_STATUS Lab1 LAB01-PC01 STATUS_INVALID")
+                    .startsWith("ERROR BAD_REQUEST"));
         }
     }
 }

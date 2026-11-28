@@ -46,6 +46,19 @@ public class JdbcComputerRepository implements ComputerRepository {
     }
 
     @Override
+    public void updateStatus(UUID computerId, ComputerStatus status) {
+        String sql = "UPDATE computers SET status = ? WHERE id = ?";
+        try (Connection c = Database.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, status.name());
+            ps.setString(2, computerId.toString());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Falha ao atualizar status do computador.", e);
+        }
+    }
+
+    @Override
     public Optional<Computer> findById(UUID id) {
         String sql = """
             SELECT * FROM computers WHERE id = ?
