@@ -38,9 +38,19 @@ Comprova a separação entre cliente e servidor: o servidor não depende da inte
 
 ### Resultado observado
 - **Comando enviado:**
+```bash
+LOGIN ana.souza senha123
+```
 - **Resposta recebida:**
+```bash
+OK ROLE=STUDENT;NAME=Ana Souza
+```
 - **Conclusão:**
+```text
+O teste demonstrou que o servidor conseguiu aceitar uma conexão TCP e interpretar corretamente o comando LOGIN enviado manualmente pelo terminal. A resposta recebida indica que a comunicação entre cliente e servidor ocorreu sem depender da aplicação oficial.
 
+Dessa forma, foi possível comprovar a separação entre cliente e servidor, mostrando que qualquer aplicação capaz de estabelecer uma conexão TCP e respeitar o protocolo definido pode se comunicar com o servidor.
+```
 ---
 
 ## 2. Cenário de falha: servidor desconectado
@@ -79,11 +89,31 @@ Verifique sua conexão e tente novamente.
 
 ### Resultado observado
 - **Comportamento do cliente:**
+```text
+[CLIENTE] ERRO de comunicacao: Connection reset
+[CLIENTE] Encerrado.
+```
 - **Exceção identificada:**
+```text
+java.net.SocketException: Connection reset
+```
 - **Mensagem original:**
+```text
+Connection reset
+```
 - **Mensagem após melhoria:**
+```text
+Não foi possível se comunicar com o servidor.
+Verifique sua conexão e tente novamente.
+```
 - **Conclusão:**
+```text
+O teste demonstrou que o cliente consegue identificar uma falha de comunicação quando o servidor é encerrado inesperadamente. Foi possível observar a ocorrência de uma exceção relacionada à conexão TCP.
 
+Com a implementação do tratamento de erros, a aplicação passou a apresentar uma mensagem simples e compreensível ao usuário, evitando a exibição de informações técnicas desnecessárias.
+
+Conclui-se que o tratamento adequado de exceções é importante para melhorar a usabilidade, a confiabilidade e a segurança da aplicação.
+```
 ---
 
 ## 3. Experimento: timeout de conexão
@@ -129,9 +159,27 @@ No Windows, pode-se utilizar um breakpoint ou pausar temporariamente a thread re
 
 ### Resultado observado
 - **Tempo de espera sem timeout:**
+```text
+O cliente permaneceu aguardando a resposta do servidor por tempo indeterminado, pois não havia um limite de espera configurado. Enquanto o servidor estava pausado, o cliente ficou bloqueado e não conseguiu concluir a solicitação.
+```
 - **Tempo de espera com timeout:**
+```text
+Após restaurar a configuração setSoTimeout(5000), o cliente aguardou aproximadamente 5 segundos pela resposta do servidor. Como não recebeu nenhuma resposta dentro desse período, a operação foi interrompida automaticamente.
+```
 - **Exceção identificada:**
+```text
+java.net.SocketTimeoutException: Read timed out
+```
 - **Conclusão:**
+```text
+O experimento demonstrou a importância de configurar um tempo limite de espera na comunicação entre cliente e servidor.
+
+No primeiro teste, sem timeout, o cliente permaneceu bloqueado aguardando uma resposta, podendo prejudicar o funcionamento da aplicação.
+
+No segundo teste, com timeout configurado para 5 segundos, o cliente conseguiu identificar que o servidor não respondeu dentro do tempo esperado, gerando a exceção SocketTimeoutException.
+
+Conclui-se que a utilização de timeout melhora a confiabilidade e a capacidade de resposta da aplicação, evitando que o cliente fique aguardando indefinidamente por uma resposta do servidor.
+```
 
 ---
 
@@ -194,11 +242,36 @@ ERROR UNAUTHORIZED
 
 ### Resultado observado
 - **Teste com ADMIN:**
+
+Foi realizado o login com um usuário que possui a função ADMIN. Em seguida, foi enviado o comando:
+```text
+SET_STATUS LAB01 COMPUTERS IN_USE
+```
+Resposta recebida:
+```text
+OK
+```
+O servidor aceitou o comando e realizou a alteração do estado do laboratório LAB01, na categoria COMPUTERS, para IN_USE.
 - **Teste com USER:**
+
+Foi realizado o login com um usuário comum, sem permissões administrativas. Em seguida, foi enviado o mesmo comando:
+```text
+SET_STATUS LAB01 COMPUTERS IN_USE
+```
+Resposta recebida:
+```text
+ERROR UNAUTHORIZED Apenas administradores podem alterar status.
+```
+O servidor bloqueou a operação, impedindo que um usuário comum alterasse o estado do laboratório.
+
 - **Conclusão:**
+```text
+O teste demonstrou que o comando administrativo SET_STATUS funciona corretamente, permitindo que apenas usuários com a função ADMIN alterem o estado dos laboratórios.
 
-**Observação:** Este comando passa a integrar oficialmente o protocolo utilizado pelo painel administrativo da Etapa 8.
+Foi possível verificar que usuários administradores conseguem executar a operação com sucesso, enquanto usuários comuns recebem a mensagem ERROR UNAUTHORIZED e não conseguem modificar o status.
 
+Conclui-se que a implementação da regra de autorização é importante para garantir a segurança e o controle de acesso ao sistema, evitando alterações não autorizadas nas informações dos laboratórios.
+```
 ---
 
 ## 5. Análise do protocolo: nomes com espaços
@@ -292,18 +365,26 @@ Observar os pacotes FIN e ACK utilizados no encerramento normal da conexão TCP.
 
 ### Evidências
 
-Adicionar uma captura de tela mostrando o handshake:
+1. Captura do Wireshark – Three-way handshake
 
 ![Captura do Wireshark](../images/wireshark-handshake.png)
 
-Adicionar uma captura de tela mostrando o encerramento:
+2. Captura do Wireshark – Encerramento TCP
 
 ![Encerramento TCP](../images/wireshark-fin.png)
 
 ### Resultado observado
 - **Handshake identificado:**
+
+Sim. Foram identificados os três pacotes SYN, SYN-ACK e ACK, demonstrando que o estabelecimento da conexão TCP entre cliente e servidor ocorreu corretamente.
+
 - **Encerramento identificado:**
+
+Sim. Foram identificados os pacotes FIN e ACK, demonstrando o encerramento normal da conexão TCP entre as duas máquinas.
+
 - **Conclusão:**
+
+A atividade permitiu compreender, na prática, como funciona o estabelecimento e o encerramento de uma conexão TCP. Por meio do Wireshark, foi possível visualizar os pacotes SYN, SYN-ACK e ACK, responsáveis pelo three-way handshake, além dos pacotes FIN e ACK utilizados no encerramento da comunicação. Conclui-se que o Wireshark é uma ferramenta importante para analisar o tráfego de rede e compreender o funcionamento do protocolo TCP.
 
 ---
 
