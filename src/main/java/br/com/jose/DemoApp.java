@@ -5,7 +5,6 @@ import br.com.jose.services.*;
 import br.com.jose.shared.model.*;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 public class DemoApp {
 

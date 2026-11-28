@@ -1,7 +1,6 @@
 package br.com.jose.shared.model;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +27,12 @@ public class Laboratory {
         this.name = name;
         this.building = building;
         this.room = room;
+    }
+
+    /** Reidratação com id vindo do banco (computadores são carregados à parte). */
+    public Laboratory(UUID id, String name, String building, String room) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Nome do laboratório é obrigatório.");
+        this.id = id; this.name = name; this.building = building; this.room = room;
     }
 
     public void addComputer(Computer computer) {

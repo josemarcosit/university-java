@@ -19,6 +19,11 @@ public abstract class User {
     private final Role role;
 
     protected User(String fullName, String username, String rawPassword, Role role) {
+        this(UUID.randomUUID(), fullName, username, rawPassword, role, false);
+    }
+
+    protected User(UUID id, String fullName, String username, String password,
+                   Role role, boolean preHashed) {
         if (fullName == null || fullName.isBlank()) {
             throw new IllegalArgumentException("Nome completo é obrigatório.");
         }
@@ -27,11 +32,17 @@ public abstract class User {
         }
         Objects.requireNonNull(role, "Papel (role) não pode ser nulo.");
 
-        this.id = UUID.randomUUID();
+        this.id = Objects.requireNonNull(id, "ID do usuário não pode ser nulo.");
         this.fullName = fullName;
         this.username = username;
-        this.passwordHash = PasswordUtils.hash(rawPassword);
+        this.passwordHash = preHashed ? password : PasswordUtils.hash(password);
         this.role = role;
+    }
+
+    /** Reidratação de persistência: passwordHash JÁ é hash (nao re-hashear). */
+    protected User(String fullName, String username, String passwordHash,
+                Role role, boolean preHashed) {
+        this(UUID.randomUUID(), fullName, username, passwordHash, role, preHashed);
     }
 
     public UUID getId() {
@@ -52,6 +63,14 @@ public abstract class User {
 
     public boolean checkPassword(String rawPassword) {
         return PasswordUtils.matches(rawPassword, this.passwordHash);
+    }
+
+    /**
+     * APENAS para camada de persistencia. Nunca exponha isso em protocolos
+     * ou APIs publicas — e o hash da senha (ja e o maximo que deve vazar).
+     */
+    public String getPasswordHashForPersistence() {
+        return passwordHash;
     }
 
     @Override
