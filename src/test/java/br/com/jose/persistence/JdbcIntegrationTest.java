@@ -11,8 +11,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
-
+import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -81,44 +80,88 @@ class JdbcIntegrationTest {
         assertEquals("PC-01", reservas.get(0).getComputer().getTag());
     }
 
-    @Test
-    @DisplayName("DOIS PROCESSOS (instancias de servico independentes): BEGIN IMMEDIATE impede duplicata")
-    void transacaoImpedeDuplicataEntreProcessos() throws Exception {
-        // Duas instancias = dois locks de aplicacao DIFERENTES (Etapa 5 nao protege).
-        // So a transacao do banco pode salvar. Este teste prova que salva.
-        var repos2 = new RepositoryFactory.Repositories(
-                new JdbcUserRepository(), new JdbcLaboratoryRepository(),
-                new JdbcComputerRepository(), new JdbcReservationRepository());
-        var rs2 = new ReservationService(repos2.reservations(), repos2.users(), repos2.computers());
+   
+@Test
+@DisplayName("Duas instancias independentes: apenas uma reserva e um conflito")
+void transacaoImpedeDuplicataEntreProcessos() throws Exception {
 
-        LocalDateTime start = LocalDateTime.now().plusHours(1);
-        LocalDateTime end = start.plusHours(2);
-        CountDownLatch portao = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        AtomicReference<Exception> erroDaThread2 = new AtomicReference<>();
+    var repos2 = new RepositoryFactory.Repositories(
+            new JdbcUserRepository(),
+            new JdbcLaboratoryRepository(),
+            new JdbcComputerRepository(),
+            new JdbcReservationRepository()
+    );
 
-        Future<?> f1 = pool.submit(() -> {
-            portao.await();
-            reservationService.createReservation(idAna, idPc1, start, end);
-            return null;
-        });
-        Future<?> f2 = pool.submit(() -> {
-            portao.await();
-            try {
-                rs2.createReservation(idBruno, idPc1, start, end);
-            } catch (DomainException rejeitado) {
-                erroDaThread2.set(rejeitado); // esperado: CONFLICT
-            }
-            return null;
-        });
+    var rs2 = new ReservationService(
+            repos2.reservations(),
+            repos2.users(),
+            repos2.computers()
+    );
 
-        portao.countDown();
+    LocalDateTime start = LocalDateTime.now().plusHours(1);
+    LocalDateTime end = start.plusHours(2);
+
+    CountDownLatch portao = new CountDownLatch(1);
+
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+
+    AtomicInteger sucessos = new AtomicInteger();
+    AtomicInteger conflitos = new AtomicInteger();
+
+    Future<?> f1 = pool.submit(() -> {
+        portao.await();
+
+        try {
+            reservationService.createReservation(
+                    idAna, idPc1, start, end
+            );
+            sucessos.incrementAndGet();
+
+        } catch (DomainException e) {
+            conflitos.incrementAndGet();
+        }
+
+        return null;
+    });
+
+    Future<?> f2 = pool.submit(() -> {
+        portao.await();
+
+        try {
+            rs2.createReservation(
+                    idBruno, idPc1, start, end
+            );
+            sucessos.incrementAndGet();
+
+        } catch (DomainException e) {
+            conflitos.incrementAndGet();
+        }
+
+        return null;
+    });
+
+    portao.countDown();
+
+    try {
         f1.get(10, TimeUnit.SECONDS);
         f2.get(10, TimeUnit.SECONDS);
-        pool.shutdown();
-
-        assertNotNull(erroDaThread2.get(), "a segunda instancia DEVE ser rejeitada pelo banco");
-        long ativas = rs2.listAll().stream().filter(Reservation::isActive).count();
-        assertEquals(1, ativas);
+    } finally {
+        pool.shutdownNow();
     }
+
+    assertEquals(1, sucessos.get(),
+            "Exatamente uma reserva deve ser aceita");
+
+    assertEquals(1, conflitos.get(),
+            "Exatamente uma tentativa deve receber conflito");
+
+    long ativas = reservationService.listAll()
+            .stream()
+            .filter(Reservation::isActive)
+            .count();
+
+    assertEquals(1, ativas,
+            "O banco deve possuir somente uma reserva ativa");
+}
+
 }

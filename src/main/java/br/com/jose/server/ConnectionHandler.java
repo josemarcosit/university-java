@@ -58,16 +58,12 @@ public class ConnectionHandler implements Runnable {
     @Override
     public void run() {
         String clientAddr = socket.getRemoteSocketAddress().toString();
-        monitor.register(clientId, clientAddr);   // << novo: entra no registro
+        monitor.register(clientId, clientAddr, socket);   // << novo: entra no registro
         System.out.println("[HANDLER " + clientId + "] Conexao aberta: " + clientAddr);
 
         try (socket;
              BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
              PrintWriter out = new PrintWriter(socket.getOutputStream(), true)) {
-
-            // desconexao por ociosidade: se o cliente ficar 5 min sem falar nada,
-            // readLine() estoura SocketTimeoutException e encerramos a conexao
-            socket.setSoTimeout(5 * 60 * 1000);
 
             send(out, Protocol.OK + " Bem-vindo ao University Network System. Faca LOGIN.");
 
