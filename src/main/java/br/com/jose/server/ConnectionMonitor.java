@@ -4,6 +4,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.net.Socket;
+import java.io.IOException;
 
 /**
  * Registra as conexoes ativas do servidor.
@@ -20,9 +23,26 @@ public class ConnectionMonitor {
 
     // chave = id da conexao; valor = info (atualizada no login)
     private final Map<String, ConnectionInfo> active = new ConcurrentHashMap<>();
+    private final Map<String, Socket> sockets = new ConcurrentHashMap<>();
+    private final AtomicBoolean closing = new AtomicBoolean();
 
-    public void register(String id, String address) {
+    public synchronized void register(String id, String address) {
+        if (closing.get()) return;
         active.put(id, new ConnectionInfo(id, address, Instant.now(), "(login pendente)"));
+    }
+
+    public synchronized void register(String id, String address, Socket socket) {
+        if (closing.get()) {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // A conexao ja esta sendo encerrada pelo monitor.
+            }
+            return;
+        }
+
+        active.put(id, new ConnectionInfo(id, address, Instant.now(), "(login pendente)"));
+        sockets.put(id, socket);
     }
 
     public void setUser(String id, String username) {
@@ -30,8 +50,24 @@ public class ConnectionMonitor {
                 new ConnectionInfo(info.id(), info.address(), info.connectedAt(), username));
     }
 
-    public void unregister(String id) {
+    public synchronized void unregister(String id) {
         active.remove(id);
+        sockets.remove(id);
+    }
+
+    public synchronized void closeAll() {
+        closing.set(true);
+
+        for (Socket socket : sockets.values()) {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // Continuamos fechando as demais conexoes.
+            }
+        }
+
+        sockets.clear();
+        active.clear();
     }
 
     public List<ConnectionInfo> listActive() {

@@ -57,7 +57,7 @@ class RaceConditionReproductionTest {
     }
 
     @Test
-    @DisplayName("BUG: dois clientes simultaneos reservam o MESMO PC e AMBOS conseguem")
+    @DisplayName("Dois clientes simultâneos: apenas um consegue reservar")
     void doisClientesSimultaneos_ambosConseguem() throws Exception {
         CountDownLatch portao = new CountDownLatch(1);
 
@@ -93,8 +93,10 @@ class RaceConditionReproductionTest {
         Reservation r2 = f2.get(5, TimeUnit.SECONDS);
         pool.shutdown();
 
-        assertNotNull(r1, "thread 1 conseguiu reservar");
-        assertNull(r2, "thread 2 TAMBEM conseguiu — RACE CONDITION CONFIRMADA");
-        //assertNotEquals(r1.getId(), r2.getId(), "duas reservas DISTINTAS para o mesmo horario");
+        assertNotNull(r1 != null || r2 != null);
+        assertFalse(r1 != null && r2 != null, "Duas reservas simultâneas foram aceitas!");
+
+        assertTrue((r1 != null && r2 == null) || (r1 == null && r2 != null), "Exatamente uma reserva deve ser aceita."
+        );
     }
 }
