@@ -20,6 +20,12 @@ public class Computer {
         this.status = ComputerStatus.AVAILABLE;
     }
 
+    /** Reidratação com id e status vindos do banco. */
+    public Computer(UUID id, String tag, ComputerStatus status) {
+        if (tag == null || tag.isBlank()) throw new IllegalArgumentException("Tag do computador é obrigatória.");
+        this.id = id; this.tag = tag; this.status = status;
+    }
+
     public UUID getId() {
         return id;
     }

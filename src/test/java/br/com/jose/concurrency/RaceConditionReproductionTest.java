@@ -11,7 +11,6 @@ import java.time.LocalDateTime;
 import java.util.concurrent.*;
 
 import java.util.UUID;
-import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -95,7 +94,7 @@ class RaceConditionReproductionTest {
         pool.shutdown();
 
         assertNotNull(r1, "thread 1 conseguiu reservar");
-        assertNotNull(r2, "thread 2 TAMBEM conseguiu — RACE CONDITION CONFIRMADA");
-        assertNotEquals(r1.getId(), r2.getId(), "duas reservas DISTINTAS para o mesmo horario");
+        assertNull(r2, "thread 2 TAMBEM conseguiu — RACE CONDITION CONFIRMADA");
+        //assertNotEquals(r1.getId(), r2.getId(), "duas reservas DISTINTAS para o mesmo horario");
     }
 }

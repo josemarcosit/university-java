@@ -1,5 +1,6 @@
 package br.com.jose.server;
 
+import br.com.jose.persistence.RepositoryFactory;
 import br.com.jose.persistence.repositories.memory.*;
 import br.com.jose.services.*;
 import br.com.jose.shared.model.*;
@@ -37,10 +38,15 @@ public class Server {
         var computerRepo = new InMemoryComputerRepository();
         var reservationRepo = new InMemoryReservationRepository();
 
-        var userService = new UserService(userRepo);
-        var laboratoryService = new LaboratoryService(labRepo);
-        var computerService = new ComputerService(computerRepo, labRepo);
-        var reservationService = new ReservationService(reservationRepo, userRepo, computerRepo);
+        RepositoryFactory.Repositories repos =
+                (args.length > 2 && "sqlite".equalsIgnoreCase(args[2]))
+                        ? RepositoryFactory.sqlite("university.db")
+                        : RepositoryFactory.memory();
+
+        var userService = new UserService(repos.users());
+        var laboratoryService = new LaboratoryService(repos.labs());
+        var computerService = new ComputerService(repos.computers(), repos.labs());
+        var reservationService = new ReservationService(repos.reservations(), repos.users(), repos.computers());
 
         seedDemoData(userService, laboratoryService, computerService);
 

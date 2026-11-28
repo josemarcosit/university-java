@@ -8,6 +8,7 @@ import br.com.jose.shared.model.Computer;
 import br.com.jose.shared.model.Laboratory;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public class ComputerService {
@@ -26,14 +27,15 @@ public class ComputerService {
                 .orElseThrow(() -> new DomainException("Laboratório não encontrado: " + laboratoryId));
 
         // RN: a tag deve ser única dentro do laboratório
-        boolean tagExists = lab.listComputers().stream().anyMatch(c -> c.getTag().equalsIgnoreCase(tag));
+        boolean tagExists = computerRepository.findByLaboratoryId(lab.getId()).stream()
+                .anyMatch(c -> c.getTag().equalsIgnoreCase(tag));
         if (tagExists) {
             throw new DomainException("Já existe um computador com a tag " + tag + " neste laboratório.");
         }
 
         Computer computer = new Computer(tag);
         lab.addComputer(computer);
-        return computerRepository.save(computer);
+        return computerRepository.save(computer, lab.getId());
     }
 
     public void changeStatus(UUID computerId, ComputerStatus newStatus) {
@@ -45,6 +47,16 @@ public class ComputerService {
     public List<Computer> listAvailable(UUID laboratoryId) {
         Laboratory lab = laboratoryRepository.findById(laboratoryId)
                 .orElseThrow(() -> new DomainException("Laboratório não encontrado: " + laboratoryId));
-        return lab.availableComputers();
+        return computerRepository.findByLaboratoryId(lab.getId()).stream()
+                .filter(Computer::isAvailable)
+                .toList();
+    }
+
+    public Optional<Computer> findByTag(UUID laboratoryId, String tag) {
+        Laboratory lab = laboratoryRepository.findById(laboratoryId)
+                .orElseThrow(() -> new DomainException("Laboratório não encontrado: " + laboratoryId));
+        return computerRepository.findByLaboratoryId(lab.getId()).stream()
+                .filter(computer -> computer.getTag().equalsIgnoreCase(tag))
+                .findFirst();
     }
 }
