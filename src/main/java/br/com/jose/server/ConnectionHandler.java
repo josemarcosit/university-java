@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
+import java.net.SocketTimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Atende UM cliente conectado via TCP.
@@ -23,6 +25,12 @@ import java.util.Optional;
  */
 public class ConnectionHandler implements Runnable {
 
+    private static final AtomicInteger SEQUENCIA = new AtomicInteger(1);
+    // AtomicInteger: contador compartilhado entre TODAS as threads-handler.
+    // ++ comum em int de instancia daria IDs duplicados sob concorrencia
+    // (Etapa 5 explica por que; o "atomic" garante o incremento indivisivel).
+
+    private final String clientId = "C-" + SEQUENCIA.getAndIncrement();
     private final Socket socket;
     private final UserService userService;
     private final LaboratoryService laboratoryService;
@@ -31,42 +39,52 @@ public class ConnectionHandler implements Runnable {
 
     private User currentUser; // sessao desta conexao
 
+    private final ConnectionMonitor monitor;
+
     public ConnectionHandler(Socket socket,
                              UserService userService,
                              LaboratoryService laboratoryService,
                              ComputerService computerService,
-                             ReservationService reservationService) {
+                             ReservationService reservationService,
+                             ConnectionMonitor monitor) {
         this.socket = socket;
         this.userService = userService;
         this.laboratoryService = laboratoryService;
         this.computerService = computerService;
         this.reservationService = reservationService;
+        this.monitor = monitor;
     }
 
     @Override
     public void run() {
         String clientAddr = socket.getRemoteSocketAddress().toString();
-        System.out.println("[HANDLER] Conexao aberta: " + clientAddr);
+        monitor.register(clientId, clientAddr);   // << novo: entra no registro
+        System.out.println("[HANDLER " + clientId + "] Conexao aberta: " + clientAddr);
 
-        try (socket; // fecha o socket no fim (Java 9+: recurso efetivamente final)
+        try (socket;
              BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-             PrintWriter out = new PrintWriter(socket.getOutputStream(), true)) { // autoflush!
+             PrintWriter out = new PrintWriter(socket.getOutputStream(), true)) {
+
+            // desconexao por ociosidade: se o cliente ficar 5 min sem falar nada,
+            // readLine() estoura SocketTimeoutException e encerramos a conexao
+            socket.setSoTimeout(5 * 60 * 1000);
 
             send(out, Protocol.OK + " Bem-vindo ao University Network System. Faca LOGIN.");
 
             String line;
-            while ((line = in.readLine()) != null) {     // bloqueia ate chegar linha
-                System.out.println("[HANDLER] " + clientAddr + " -> " + line);
+            while ((line = in.readLine()) != null) {
+                System.out.println("[HANDLER " + clientId + "] " + clientAddr + " -> " + line);
                 boolean keepAlive = handle(line, out);
-                if (!keepAlive) {
-                    break;
-                }
+                if (!keepAlive) break;
             }
+        } catch (SocketTimeoutException e) {
+            System.out.println("[HANDLER " + clientId + "] Cliente ocioso por 5min — desconectando.");
         } catch (IOException e) {
-            System.out.println("[HANDLER] Erro de comunicacao com " + clientAddr
-                    + ": " + e.getMessage());
+            System.out.println("[HANDLER " + clientId + "] Erro/desconexao: " + e.getMessage());
         } finally {
-            System.out.println("[HANDLER] Conexao encerrada: " + clientAddr);
+            monitor.unregister(clientId);          // << novo: sai do registro (sempre!)
+            System.out.println("[HANDLER " + clientId + "] Conexao encerrada: " + clientAddr
+                    + " | conexoes ativas: " + monitor.count());
         }
     }
 
@@ -107,6 +125,8 @@ public class ConnectionHandler implements Runnable {
         User user = userService.login(parts[1], parts[2]);
         this.currentUser = user;
         send(out, Protocol.OK + " ROLE=" + user.getRole() + ";NAME=" + user.getFullName());
+        monitor.setUser(clientId, user.getUsername());
+
     }
 
     private void doListLabs(PrintWriter out) {
