@@ -1,27 +1,39 @@
 package br.com.jose.client;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 
 /**
- * Cliente do University Network System *
- * Executa em JVM propria, isolada do servidor.
+ * Cliente TCP
+ * Uso: java br.com/jose.client.Client [host] [porta]
  */
 public class Client {
 
-    public static void main(String[] args) throws Exception {
-        String name;
+    public static void main(String[] args) {
+        String host = args.length > 0 ? args[0] : "localhost";
+        int port = args.length > 1 ? Integer.parseInt(args[1]) : 5001;
 
-        if (args.length > 0) {
-            name = args[0]; // nome veio por argumento de linha de comando
-        } else {
-            System.out.print("Digite seu nome: ");
-            name = new BufferedReader(new InputStreamReader(System.in)).readLine();
+        System.out.println("[CLIENTE] PID " + ProcessHandle.current().pid()
+                + " | conectando em " + host + ":" + port + " ...");
+
+        try (SocketConnection conn = SocketConnection.connect(host, port, 10_000)) {
+            System.out.println("[CLIENTE] Conectado!");
+            new ConsoleMenu(conn).run();
+
+        } catch (ConnectException e) {
+            System.out.println("[CLIENTE] ERRO: servidor nao esta disponivel em "
+                    + host + ":" + port + " (connection refused).");
+            System.out.println("        Verifique se o servidor esta rodando.");
+        } catch (UnknownHostException e) {
+            System.out.println("[CLIENTE] ERRO: host desconhecido: " + host);
+        } catch (SocketTimeoutException e) {
+            System.out.println("[CLIENTE] ERRO: tempo esgotado. Servidor nao respondeu.");
+        } catch (IOException e) {
+            System.out.println("[CLIENTE] ERRO de comunicacao: " + e.getMessage());
         }
 
-        System.out.println("[CLIENTE] Ola, " + name + "! (PID "
-                + ProcessHandle.current().pid() + ")");
-        System.out.println("[CLIENTE] Nada mais a fazer.");
-        // Sem System.exit: cair do main() tambem encerra com codigo 0.
+        System.out.println("[CLIENTE] Encerrado.");
     }
 }
