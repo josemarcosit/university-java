@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Optional;
+import br.com.jose.shared.model.*;
+import java.time.LocalDateTime;
+
 
 public class InMemoryReservationRepository implements ReservationRepository {
 
@@ -39,5 +43,16 @@ public class InMemoryReservationRepository implements ReservationRepository {
     @Override
     public List<Reservation> findAll() {
         return new ArrayList<>(storage.values());
+    }
+
+    @Override
+    public Optional<Reservation> createIfNoConflict(Student student, Computer computer,
+                                                    LocalDateTime start, LocalDateTime end) {
+        boolean conflict = findActiveByComputer(computer.getId()).stream()
+                .anyMatch(r -> r.overlaps(start, end));
+        if (conflict) return Optional.empty();
+        Reservation r = new Reservation(student, computer, start, end);
+        save(r);
+        return Optional.of(r);
     }
 }

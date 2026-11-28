@@ -13,10 +13,12 @@ import java.util.UUID;
 public class InMemoryComputerRepository implements ComputerRepository {
 
     private final Map<UUID, Computer> storage = new HashMap<>();
+    private final Map<UUID, UUID> laboratoryIds = new HashMap<>();
 
     @Override
-    public Computer save(Computer computer) {
+    public Computer save(Computer computer, UUID laboratoryId) {
         storage.put(computer.getId(), computer);
+        laboratoryIds.put(computer.getId(), laboratoryId);
         return computer;
     }
 
@@ -28,5 +30,12 @@ public class InMemoryComputerRepository implements ComputerRepository {
     @Override
     public List<Computer> findAll() {
         return new ArrayList<>(storage.values());
+    }
+
+    @Override
+    public List<Computer> findByLaboratoryId(UUID laboratoryId) {
+        return storage.values().stream()
+                .filter(computer -> laboratoryId.equals(laboratoryIds.get(computer.getId())))
+                .toList();
     }
 }

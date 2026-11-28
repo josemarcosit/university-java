@@ -77,7 +77,10 @@ public class ReservationService {
                         "Conflito: ja existe reserva ativa para " + computer.getTag() + " nesse horario.");
             }
 
-            return reservationRepository.save(new Reservation(student, computer, start, end));
+            return reservationRepository
+                    .createIfNoConflict(student, computer, start, end)
+                    .orElseThrow(() -> new DomainException(
+                            "Conflito: ja existe reserva ativa para " + computer.getTag() + " nesse horario."));
         } finally {
             reservationLock.unlock();  // >>> SAIDA — SEMPRE, mesmo se lançar excecao
         }

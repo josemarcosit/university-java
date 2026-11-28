@@ -1,6 +1,9 @@
 package br.com.jose.services;
 
-import br.com.jose.persistence.repositories.memory.*;
+import br.com.jose.persistence.repositories.memory.InMemoryComputerRepository;
+import br.com.jose.persistence.repositories.memory.InMemoryLaboratoryRepository;
+import br.com.jose.persistence.repositories.memory.InMemoryReservationRepository;
+import br.com.jose.persistence.repositories.memory.InMemoryUserRepository;
 import br.com.jose.shared.enums.ComputerStatus;
 import br.com.jose.shared.exception.DomainException;
 import br.com.jose.shared.model.Computer;

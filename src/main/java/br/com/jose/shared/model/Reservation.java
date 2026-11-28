@@ -30,6 +30,14 @@ public class Reservation {
         this.status = ReservationStatus.ACTIVE;
     }
 
+    /** Reidratação com id e status vindos do banco. */
+    public Reservation(UUID id, Student student, Computer computer,
+                    LocalDateTime start, LocalDateTime end, ReservationStatus status) {
+        if (!end.isAfter(start)) throw new IllegalArgumentException("O fim da reserva deve ser após o início.");
+        this.id = id; this.student = student; this.computer = computer;
+        this.start = start; this.end = end; this.status = status;
+    }
+
     /**
      * Dois intervalos se sobrepõem quando um começa antes do outro terminar.
      * REGRA DE OURO que evita reservas duplicadas.

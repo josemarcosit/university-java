@@ -148,7 +148,7 @@ public class ConnectionHandler implements Runnable {
     private void doListAvailable(String[] parts, PrintWriter out) {
         requireArgs(parts, 2, "LIST_AVAILABLE <nomeLaboratorio>");
         Laboratory lab = findLab(parts[1]);
-        List<Computer> available = lab.availableComputers();
+        List<Computer> available = computerService.listAvailable(lab.getId());
         if (available.isEmpty()) {
             send(out, Protocol.OK + " (nenhum computador disponivel)");
             return;
@@ -165,9 +165,7 @@ public class ConnectionHandler implements Runnable {
         requireArgs(parts, 5, "RESERVE <nomeLab> <tagPc> <inicioISO> <fimISO>");
 
         Laboratory lab = findLab(parts[1]);
-        Computer computer = lab.listComputers().stream()
-                .filter(c -> c.getTag().equalsIgnoreCase(parts[2]))
-                .findFirst()
+        Computer computer = computerService.findByTag(lab.getId(), parts[2])
                 .orElseThrow(() -> new DomainException(
                         "Computador nao encontrado no laboratorio " + lab.getName()));
 
